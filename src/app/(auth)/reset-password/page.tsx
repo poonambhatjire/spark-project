@@ -1,20 +1,21 @@
 "use client"
 
-import { useActionState, useEffect } from "react"
+import { useActionState, useEffect, useState } from "react"
 import { useFormStatus } from "react-dom"
 import { useRouter } from "next/navigation"
 import { Button } from "@/app/components/ui/button"
 import { Input } from "@/app/components/ui/input"
 import Link from "next/link"
 import { updatePassword } from "@/lib/auth/supabase-actions"
+import { createClient } from "@/lib/supabase/client"
 
-function SubmitButton() {
+function SubmitButton({ disabled }: { disabled?: boolean }) {
   const { pending } = useFormStatus()
   
   return (
     <Button 
       type="submit" 
-      disabled={pending}
+      disabled={pending || disabled}
       className="w-full h-12 bg-red-900 hover:bg-red-800 text-white font-semibold text-lg rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
     >
       {pending ? "Updating..." : "Update Password"}
@@ -25,10 +26,22 @@ function SubmitButton() {
 const ResetPasswordPage = () => {
   const [state, formAction] = useActionState(updatePassword, null)
   const router = useRouter()
+  const [sessionReady, setSessionReady] = useState<boolean | null>(null)
   const hasError = state?.ok === false
   const hasSuccess = state?.ok === true
   const errorId = hasError ? "reset-password-error" : undefined
   const successId = hasSuccess ? "reset-password-success" : undefined
+
+  useEffect(() => {
+    let cancelled = false
+    const supabase = createClient()
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!cancelled) setSessionReady(Boolean(user))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Redirect to dashboard on successful password update
   useEffect(() => {
@@ -49,6 +62,20 @@ const ResetPasswordPage = () => {
             Enter your new password below.
           </p>
         </div>
+
+        {sessionReady === false && !hasSuccess && (
+          <div
+            className="text-amber-800 text-sm bg-amber-50 border border-amber-200 rounded-lg p-3"
+            role="status"
+          >
+            No active reset session. Open the latest link from your password reset
+            email, or{" "}
+            <Link href="/forgot-password" className="underline font-medium">
+              request a new one
+            </Link>
+            .
+          </div>
+        )}
 
         {hasError && (
           <div 
@@ -86,6 +113,7 @@ const ResetPasswordPage = () => {
               aria-describedby={errorId}
               className="h-12 border-2 border-slate-300 text-slate-900 bg-white rounded-lg text-base placeholder:text-slate-400"
               aria-label="New password"
+              disabled={sessionReady === false}
             />
             <p className="text-xs text-slate-500">
               Password must be at least 6 characters long.
@@ -107,10 +135,11 @@ const ResetPasswordPage = () => {
               aria-describedby={errorId}
               className="h-12 border-2 border-slate-300 text-slate-900 bg-white rounded-lg text-base placeholder:text-slate-400"
               aria-label="Confirm new password"
+              disabled={sessionReady === false}
             />
           </div>
 
-          <SubmitButton />
+          <SubmitButton disabled={sessionReady === false} />
         </form>
 
         <div className="text-center">

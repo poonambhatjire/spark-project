@@ -127,8 +127,10 @@ export async function resetPassword(prevState: unknown, formData: FormData) {
   const supabase = await createClient();
   
   const siteUrl = await getSiteUrl();
+  // Must go through /auth/callback so the recovery `code` is exchanged for a
+  // session before the user can call updateUser on /reset-password.
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${siteUrl}/reset-password`,
+    redirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent("/reset-password")}`,
   });
 
   if (error) {
@@ -177,6 +179,18 @@ export async function updatePassword(prevState: unknown, formData: FormData) {
   }
 
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      ok: false,
+      message:
+        "Your reset link is missing or expired. Please request a new password reset email and use the link from that message.",
+    };
+  }
   
   const { error } = await supabase.auth.updateUser({
     password: password
